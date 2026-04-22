@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OUI ou NON ?</title>
+<style>
+  :root {
+    --bg-1: #0a0a1a;
+    --bg-2: #1a1033;
+    --accent: #ffb800;
+    --green: #21d07a;
+    --red: #ff2d55;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #fff;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  body {
+    background: radial-gradient(ellipse at center, var(--bg-2) 0%, var(--bg-1) 70%, #000 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  /* Decorative star field */
+  .stars {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .stars::before, .stars::after {
+    content: "";
+    position: absolute;
+    inset: -50%;
+    background-image:
+      radial-gradient(2px 2px at 20% 30%, #fff, transparent),
+      radial-gradient(1px 1px at 70% 80%, #fff, transparent),
+      radial-gradient(1px 1px at 40% 60%, #fff, transparent),
+      radial-gradient(2px 2px at 90% 40%, #fff, transparent),
+      radial-gradient(1px 1px at 10% 90%, #fff, transparent),
+      radial-gradient(1.5px 1.5px at 60% 10%, #fff, transparent),
+      radial-gradient(1px 1px at 85% 65%, #fff, transparent),
+      radial-gradient(1px 1px at 25% 75%, #fff, transparent);
+    background-size: 400px 400px;
+    opacity: 0.4;
+    animation: drift 120s linear infinite;
+  }
+  .stars::after { background-size: 700px 700px; opacity: 0.2; animation-duration: 200s; }
+  @keyframes drift {
+    from { transform: translate3d(0,0,0); }
+    to   { transform: translate3d(-400px,-400px,0); }
+  }
+
+  .stage {
+    position: relative;
+    width: min(92vw, 720px);
+    aspect-ratio: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Glow rings */
+  .ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 2px solid rgba(255,184,0,0.2);
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .ring.r1 { animation: pulseRing 2.5s ease-out infinite; }
+  .ring.r2 { animation: pulseRing 2.5s ease-out 0.6s infinite; }
+  .ring.r3 { animation: pulseRing 2.5s ease-out 1.2s infinite; }
+  @keyframes pulseRing {
+    0%   { transform: scale(0.6); opacity: 0; }
+    20%  { opacity: 0.6; }
+    100% { transform: scale(1.2); opacity: 0; }
+  }
+  .stage.loading .ring { animation-duration: 0.8s; border-color: rgba(255,184,0,0.8); }
+  .stage.result-oui .ring { border-color: rgba(33,208,122,0.8); animation-duration: 1.2s; }
+  .stage.result-non .ring { border-color: rgba(255,45,85,0.8); animation-duration: 1.2s; }
+
+  /* Main button */
+  .btn {
+    position: relative;
+    width: 260px;
+    height: 260px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 2.4rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #fff;
+    background: radial-gradient(circle at 30% 30%, #ff5e7e 0%, #ff2d55 45%, #a1001e 100%);
+    box-shadow:
+      0 0 0 6px rgba(255,255,255,0.08),
+      0 0 40px rgba(255,45,85,0.5),
+      0 20px 60px rgba(0,0,0,0.6),
+      inset 0 -12px 30px rgba(0,0,0,0.4),
+      inset 0 12px 30px rgba(255,255,255,0.25);
+    transition: transform 0.15s ease, box-shadow 0.2s ease;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.4);
+  }
+  .btn:hover:not(:disabled) {
+    transform: scale(1.04);
+    box-shadow:
+      0 0 0 6px rgba(255,255,255,0.12),
+      0 0 60px rgba(255,45,85,0.8),
+      0 24px 80px rgba(0,0,0,0.7),
+      inset 0 -12px 30px rgba(0,0,0,0.4),
+      inset 0 12px 30px rgba(255,255,255,0.3);
+  }
+  .btn:active:not(:disabled) { transform: scale(0.95); }
+  .btn:disabled { cursor: not-allowed; }
+
+  .btn .lbl-main { display: block; line-height: 1; }
+  .btn .lbl-sub  { display: block; font-size: 0.9rem; font-weight: 500; opacity: 0.85; margin-top: 0.6rem; letter-spacing: 0.2em; }
+
+  /* Loading state — button hidden, spinner + suspense text visible */
+  .loader {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 1.2rem;
+    pointer-events: none;
+  }
+  .stage.loading .btn { opacity: 0; transform: scale(0.7); pointer-events: none; }
+  .stage.loading .loader { display: flex; }
+
+  .spinner {
+    width: 180px; height: 180px;
+    border-radius: 50%;
+    border: 6px solid rgba(255,184,0,0.15);
+    border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .flicker {
+    position: absolute;
+    font-size: 3rem;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    text-shadow: 0 0 20px rgba(255,184,0,0.6);
+    animation: flicker 0.18s steps(2) infinite;
+  }
+  @keyframes flicker {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.3; }
+  }
+
+  .hint {
+    position: absolute;
+    bottom: -60px;
+    font-size: 1rem;
+    letter-spacing: 0.3em;
+    color: var(--accent);
+    opacity: 0.85;
+    animation: breathe 1.2s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    0%, 100% { opacity: 0.4; letter-spacing: 0.3em; }
+    50%      { opacity: 1;   letter-spacing: 0.5em; }
+  }
+
+  /* Result */
+  .result {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 1.5rem;
+    pointer-events: none;
+  }
+  .stage.result-oui .btn,
+  .stage.result-non .btn { opacity: 0; transform: scale(0.2) rotate(20deg); pointer-events: none; }
+  .stage.result-oui .result,
+  .stage.result-non .result { display: flex; }
+
+  .result .word {
+    font-size: clamp(5rem, 18vw, 14rem);
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    line-height: 1;
+    animation: punchIn 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.6) forwards;
+    transform: scale(0);
+  }
+  .stage.result-oui .word {
+    color: var(--green);
+    text-shadow:
+      0 0 20px rgba(33,208,122,0.8),
+      0 0 60px rgba(33,208,122,0.6),
+      0 10px 40px rgba(0,0,0,0.5);
+  }
+  .stage.result-non .word {
+    color: var(--red);
+    text-shadow:
+      0 0 20px rgba(255,45,85,0.8),
+      0 0 60px rgba(255,45,85,0.6),
+      0 10px 40px rgba(0,0,0,0.5);
+  }
+  @keyframes punchIn {
+    0%   { transform: scale(0)   rotate(-10deg); opacity: 0; }
+    60%  { transform: scale(1.2) rotate(2deg);   opacity: 1; }
+    100% { transform: scale(1)   rotate(0);      opacity: 1; }
+  }
+
+  .again {
+    margin-top: 0.5rem;
+    padding: 0.8rem 2rem;
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    color: #fff;
+    background: rgba(255,255,255,0.08);
+    border: 2px solid rgba(255,255,255,0.2);
+    border-radius: 999px;
+    cursor: pointer;
+    pointer-events: auto;
+    opacity: 0;
+    animation: fadeIn 0.4s ease 0.8s forwards;
+    transition: background 0.2s, border-color 0.2s, transform 0.15s;
+  }
+  .again:hover { background: rgba(255,255,255,0.16); border-color: rgba(255,255,255,0.4); transform: translateY(-2px); }
+  @keyframes fadeIn { to { opacity: 1; } }
+
+  /* Screen shake */
+  .shake { animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both; }
+  @keyframes shake {
+    10%, 90% { transform: translate3d(-2px, 0, 0); }
+    20%, 80% { transform: translate3d(4px, 0, 0); }
+    30%, 50%, 70% { transform: translate3d(-8px, 0, 0); }
+    40%, 60% { transform: translate3d(8px, 0, 0); }
+  }
+
+  /* Flash overlay */
+  .flash {
+    position: fixed;
+    inset: 0;
+    background: #fff;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .flash.fire { animation: flash 0.35s ease-out; }
+  .flash.green { background: var(--green); }
+  .flash.red   { background: var(--red); }
+  @keyframes flash {
+    0%   { opacity: 0; }
+    20%  { opacity: 0.6; }
+    100% { opacity: 0; }
+  }
+
+  /* Confetti */
+  .confetti {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    overflow: hidden;
+  }
+  .confetti span {
+    position: absolute;
+    width: 10px;
+    height: 14px;
+    top: -20px;
+    opacity: 0;
+    animation: fall linear forwards;
+  }
+  @keyframes fall {
+    0%   { transform: translate3d(0,-20px,0) rotate(0);   opacity: 1; }
+    100% { transform: translate3d(var(--dx), 105vh, 0) rotate(720deg); opacity: 1; }
+  }
+
+  /* Background tint when result shown */
+  body.tint-green::before,
+  body.tint-red::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0;
+    animation: tintIn 0.5s ease-out forwards;
+  }
+  body.tint-green::before { background: radial-gradient(ellipse at center, rgba(33,208,122,0.25), transparent 70%); }
+  body.tint-red::before   { background: radial-gradient(ellipse at center, rgba(255,45,85,0.25), transparent 70%); }
+  @keyframes tintIn { to { opacity: 1; } }
+
+  .header {
+    position: fixed;
+    top: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    z-index: 2;
+  }
+  .header h1 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.85);
+    text-shadow: 0 2px 10px rgba(0,0,0,0.4);
+  }
+  .header p {
+    margin-top: 0.4rem;
+    font-size: 0.8rem;
+    letter-spacing: 0.3em;
+    color: rgba(255,255,255,0.4);
+  }
+  .header .date {
+    margin-top: 0.8rem;
+    font-size: 0.95rem;
+    letter-spacing: 0.25em;
+    color: var(--accent);
+    text-transform: uppercase;
+    text-shadow: 0 0 12px rgba(255,184,0,0.4);
+  }
+
+  .lock-note {
+    position: absolute;
+    bottom: -75px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 0.85rem;
+    letter-spacing: 0.25em;
+    color: rgba(255,255,255,0.55);
+    text-transform: uppercase;
+    opacity: 0;
+    animation: fadeIn 0.4s ease 0.9s forwards;
+    text-align: center;
+  }
+  .lock-note strong { color: var(--accent); font-weight: 700; }
+
+  .footer {
+    position: fixed;
+    bottom: 1.2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.75rem;
+    letter-spacing: 0.3em;
+    color: rgba(255,255,255,0.3);
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+  <div class="stars"></div>
+  <div class="flash" id="flash"></div>
+  <div class="confetti" id="confetti"></div>
+
+  <header class="header">
+    <h1>Le Verdict</h1>
+    <p>appuie &middot; respire &middot; espère</p>
+    <div class="date" id="today"></div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="ring r1"></div>
+    <div class="ring r2"></div>
+    <div class="ring r3"></div>
+
+    <button class="btn" id="btn" aria-label="Lancer le verdict">
+      <span class="lbl-main">GO</span>
+      <span class="lbl-sub">APPUIE</span>
+    </button>
+
+    <div class="loader" aria-hidden="true">
+      <div class="spinner"></div>
+      <div class="flicker" id="flicker">?</div>
+      <div class="hint">analyse en cours</div>
+    </div>
+
+    <div class="result" aria-live="polite">
+      <div class="word" id="word"></div>
+      <div class="lock-note">revient demain &middot; prochain essai <strong id="nextDate"></strong></div>
+    </div>
+  </main>
+
+  <div class="footer">1 / 5 &middot; 20% de chance</div>
+
+<script>
+  const stage   = document.getElementById("stage");
+  const btn     = document.getElementById("btn");
+  const word    = document.getElementById("word");
+  const flicker = document.getElementById("flicker");
+  const flash   = document.getElementById("flash");
+  const confetti= document.getElementById("confetti");
+  const today   = document.getElementById("today");
+  const nextDate= document.getElementById("nextDate");
+
+  const LABELS = ["OUI", "NON", "???", "...", "OUI", "NON", "?!"];
+  const STORAGE_KEY = "verdict.history";
+  const SERVER_URL = "/results";
+  // Sync only against the local Node server; static hosts (GitHub Pages, file://) use localStorage.
+  const ENABLE_SYNC = ["localhost", "127.0.0.1"].includes(location.hostname);
+  let flickerTimer = null;
+  let busy = true; // locked until initial sync finishes
+
+  function todayKey(d = new Date()) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatLong(d = new Date()) {
+    return d.toLocaleDateString("fr-FR", {
+      weekday: "long", day: "numeric", month: "long", year: "numeric"
+    });
+  }
+
+  function formatShort(d) {
+    return d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  }
+
+  function tomorrow() {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d;
+  }
+
+  today.textContent = formatLong();
+  nextDate.textContent = formatShort(tomorrow());
+
+  function startFlicker() {
+    let i = 0;
+    flickerTimer = setInterval(() => {
+      flicker.textContent = LABELS[i++ % LABELS.length];
+    }, 90);
+  }
+  function stopFlicker() { clearInterval(flickerTimer); flickerTimer = null; }
+
+  function spawnConfetti(color) {
+    confetti.innerHTML = "";
+    const palette = color === "green"
+      ? ["#21d07a", "#7bf0b4", "#ffb800", "#ffffff"]
+      : ["#ff2d55", "#ff8a9b", "#4a4a4a", "#ffffff"];
+    for (let i = 0; i < 90; i++) {
+      const p = document.createElement("span");
+      p.style.left = Math.random() * 100 + "vw";
+      p.style.background = palette[i % palette.length];
+      p.style.setProperty("--dx", (Math.random() * 200 - 100) + "px");
+      p.style.animationDuration = (1.8 + Math.random() * 1.8) + "s";
+      p.style.animationDelay    = (Math.random() * 0.4) + "s";
+      p.style.transform = `rotate(${Math.random() * 360}deg)`;
+      confetti.appendChild(p);
+    }
+    setTimeout(() => (confetti.innerHTML = ""), 4000);
+  }
+
+  function fireFlash(color) {
+    flash.className = "flash fire " + color;
+    setTimeout(() => (flash.className = "flash"), 400);
+  }
+
+  function shakeStage() {
+    stage.classList.remove("shake");
+    void stage.offsetWidth;
+    stage.classList.add("shake");
+    setTimeout(() => stage.classList.remove("shake"), 600);
+  }
+
+  function showResult(isOui, withEffects) {
+    stage.classList.remove("loading");
+    stage.classList.add(isOui ? "result-oui" : "result-non");
+    document.body.classList.add(isOui ? "tint-green" : "tint-red");
+    word.textContent = isOui ? "OUI" : "NON";
+    if (withEffects) {
+      fireFlash(isOui ? "green" : "red");
+      if (isOui) spawnConfetti("green");
+    }
+  }
+
+  function readLocal() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; }
+    catch { return {}; }
+  }
+
+  function writeLocal(history) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(history)); }
+    catch { /* storage blocked — silent */ }
+  }
+
+  async function fetchRemote() {
+    if (!ENABLE_SYNC) return null;
+    try {
+      const res = await fetch(SERVER_URL, { cache: "no-store" });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+
+  async function pushRemote(partial) {
+    if (!ENABLE_SYNC) return null;
+    try {
+      const res = await fetch(SERVER_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(partial),
+      });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch { return null; }
+  }
+
+  // Two-way sync: returns the merged history (local ∪ remote).
+  // Pushes any local-only entries to the server so state converges across browsers.
+  async function syncHistory() {
+    const local = readLocal();
+    const remote = await fetchRemote();
+    if (!remote) return local; // offline / file:// — local only
+
+    const localOnly = {};
+    let hasExtras = false;
+    for (const [date, result] of Object.entries(local)) {
+      if (!(date in remote)) { localOnly[date] = result; hasExtras = true; }
+    }
+
+    const merged = { ...local, ...remote };
+    writeLocal(merged);
+
+    if (hasExtras) {
+      const saved = await pushRemote(localOnly);
+      if (saved) writeLocal(saved);
+    }
+
+    return merged;
+  }
+
+  async function recordToday(isOui) {
+    const result = isOui ? "OUI" : "NON";
+    const key = todayKey();
+    const history = readLocal();
+    history[key] = result;
+    writeLocal(history);
+    pushRemote({ [key]: result }); // fire and forget
+  }
+
+  function playedToday() {
+    return readLocal()[todayKey()] || null;
+  }
+
+  btn.addEventListener("click", () => {
+    if (busy) return;
+    if (playedToday()) return; // already played today — ignore
+    busy = true;
+
+    stage.classList.add("loading");
+    startFlicker();
+
+    // Suspense duration: ~2.4s + jitter, so each run feels fresh
+    const delay = 2200 + Math.random() * 900;
+
+    setTimeout(() => {
+      stopFlicker();
+      const isOui = Math.random() < 0.2; // 1 chance sur 5
+      recordToday(isOui);
+      shakeStage();
+      showResult(isOui, true);
+      btn.disabled = true;
+    }, delay);
+  });
+
+  // Spacebar / Enter to trigger (disabled once played today)
+  document.addEventListener("keydown", (e) => {
+    if (e.code === "Space" || e.code === "Enter") {
+      e.preventDefault();
+      if (!busy && !playedToday()) btn.click();
+    }
+  });
+
+  // Initial sync: merge local ↔ server, then lock if today is already played anywhere.
+  btn.disabled = true;
+  syncHistory().then((merged) => {
+    const prev = merged[todayKey()];
+    if (prev) {
+      btn.disabled = true;
+      busy = true;
+      showResult(prev === "OUI", false);
+    } else {
+      btn.disabled = false;
+      busy = false;
+    }
+  });
+</script>
+</body>
+</html>
